@@ -10,21 +10,17 @@
  *   4. Updates WordPress ACF studio_tier to "paid" (non-fatal)
  *
  * Body: { claim_id }
- * Authorization: Bearer <ADMIN_SECRET>
+ * Authorization: Bearer <ADMIN_SECRET or an admin's Supabase session token> (lib/admin-auth.ts)
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
+import { isAdminRequest } from "@/lib/admin-auth";
 
 const WP_API_URL      = process.env.WP_API_URL      || "http://5.78.144.42/wp-json";
 const WP_APP_USER     = process.env.WP_APP_USER!;
 const WP_APP_PASSWORD = process.env.WP_APP_PASSWORD!;
 
-function isAuthorized(req: NextRequest): boolean {
-  const auth  = req.headers.get("authorization") ?? "";
-  const token = auth.replace(/^Bearer\s+/i, "").trim();
-  return token === process.env.ADMIN_SECRET;
-}
 
 function wpAuthHeader() {
   return "Basic " + Buffer.from(`${WP_APP_USER}:${WP_APP_PASSWORD}`).toString("base64");
@@ -54,7 +50,7 @@ async function updateWpTier(studioSlug: string, tier: "claimed" | "paid") {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAuthorized(req)) {
+  if (!(await isAdminRequest(req))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
