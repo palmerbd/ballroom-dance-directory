@@ -5,13 +5,14 @@
  * Accepts batches of up to 25 studios and creates dance_studio posts.
  *
  * POST /api/admin/bulk-import
- * Authorization: Bearer <ADMIN_SECRET>
+ * Authorization: Bearer <ADMIN_SECRET or an admin's Supabase session token> (lib/admin-auth.ts)
  * Body: { studios: Array<{ name, city, address, phone, website, email, google_maps_url }> }
  *
  * Returns: { created, skipped, errors, results }
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { isAdminRequest } from "@/lib/admin-auth";
 
 const WP_API_URL      = process.env.WP_API_URL!;
 const WP_APP_USER     = process.env.WP_APP_USER!;
@@ -31,14 +32,9 @@ function slugify(text: string): string {
     .substring(0, 80);
 }
 
-function isAuthorized(req: NextRequest): boolean {
-  const auth  = req.headers.get("authorization") ?? "";
-  const token = auth.replace(/^Bearer\s+/i, "").trim();
-  return token === process.env.ADMIN_SECRET;
-}
 
 export async function POST(req: NextRequest) {
-  if (!isAuthorized(req)) {
+  if (!(await isAdminRequest(req))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
