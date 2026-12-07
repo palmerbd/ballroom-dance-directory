@@ -385,6 +385,7 @@ export default function DashboardPage() {
   const [claims,       setClaims]       = useState<OwnerClaim[]>([]);
   const [selected,     setSelected]     = useState(0);
   const [email,        setEmail]        = useState("");
+  const [isAdmin,      setIsAdmin]      = useState(false);
   const [hasPassword,  setHasPassword]  = useState(false);
   const [section,      setSection]      = useState<SectionId>("overview");
   const [mobileNav,    setMobileNav]    = useState(false);
@@ -412,6 +413,12 @@ export default function DashboardPage() {
 
       setEmail(session.user.email || "");
       setHasPassword(!!session.user.user_metadata?.has_password);
+
+      // Admin accounts get a link to /admin (checked server-side; see lib/admin-auth.ts).
+      fetch("/api/admin/whoami", { headers: { Authorization: `Bearer ${session.access_token}` } })
+        .then((r) => r.json())
+        .then((b: { admin?: boolean }) => setIsAdmin(!!b.admin))
+        .catch(() => {});
 
       try {
         const res = await fetch("/api/owner/claims", {
@@ -570,7 +577,10 @@ export default function DashboardPage() {
           your listing, sign in with the email you gave us, or{" "}
           <Link href="/contact" className="font-medium text-[#9a7620] hover:underline">contact us</Link>.
         </p>
-        <Link href="/claim" className={cx(BTN_PRIMARY, "mt-6 w-full py-2.5")}>Claim a listing</Link>
+        {isAdmin && (
+          <Link href="/admin" className={cx(BTN_PRIMARY, "mt-6 w-full py-2.5")}>Open admin panel</Link>
+        )}
+        <Link href="/claim" className={cx(isAdmin ? BTN_SECONDARY : BTN_PRIMARY, isAdmin ? "mt-3 w-full py-2.5" : "mt-6 w-full py-2.5")}>Claim a listing</Link>
         <button onClick={handleSignOut} className="mt-3 text-sm text-gray-400 hover:text-gray-700">Sign out</button>
       </Gate>
     );
@@ -1265,6 +1275,11 @@ export default function DashboardPage() {
             </div>
             <h1 className="truncate text-base font-semibold text-gray-900">{current.label}</h1>
           </div>
+          {isAdmin && (
+            <Link href="/admin" className={BTN_SECONDARY}>
+              <span>Admin</span><ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
           <a href={listingUrl} target="_blank" rel="noopener noreferrer" className={BTN_SECONDARY}>
             <Eye className="h-4 w-4" /><span className="hidden sm:inline">View live listing</span>
           </a>
