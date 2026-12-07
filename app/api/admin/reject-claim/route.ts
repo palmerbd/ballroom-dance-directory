@@ -7,25 +7,21 @@
  *   3. Sends a polite rejection email to the claimant via Resend
  *
  * Body: { claim_id, reason? }
- * Authorization: Bearer <ADMIN_SECRET>
+ * Authorization: Bearer <ADMIN_SECRET or an admin's Supabase session token> (lib/admin-auth.ts)
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { Resend } from "resend";
+import { isAdminRequest } from "@/lib/admin-auth";
 
 const resend     = new Resend(process.env.RESEND_API_KEY);
 const FROM_EMAIL = "leads@ballroomdancedirectory.com";
 const SITE_URL   = process.env.NEXT_PUBLIC_SITE_URL || "https://www.ballroomdancedirectory.com";
 
-function isAuthorized(req: NextRequest): boolean {
-  const auth  = req.headers.get("authorization") ?? "";
-  const token = auth.replace(/^Bearer\s+/i, "").trim();
-  return token === process.env.ADMIN_SECRET;
-}
 
 export async function POST(req: NextRequest) {
-  if (!isAuthorized(req)) {
+  if (!(await isAdminRequest(req))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
