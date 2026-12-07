@@ -11,10 +11,13 @@
  * Pending tab: one-click Google verification + Approve / Reject buttons.
  * Claimed tab: Push to GHL button.
  *
- * Auth: simple password stored in sessionStorage, validated server-side.
+ * Auth: either the admin password (kept in sessionStorage) or, for admin accounts,
+ * the Owner Portal sign-in (Supabase session; see lib/admin-auth.ts). Both are
+ * validated server-side on every API call.
  */
 
 import { useState, useEffect, useCallback } from "react";
+import { supabase } from "@/lib/supabase";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -591,6 +594,10 @@ function LoginScreen({ onLogin }: { onLogin: (token: string) => void }) {
             {loading ? "Checking…" : "Enter Dashboard"}
           </button>
         </form>
+        <p className="mt-5 text-center text-xs text-gray-500">
+          Admin with an Owner Portal account?{" "}
+          <a href="/login" className="font-semibold text-[#0c1428] underline">Sign in there</a>, then come back here.
+        </p>
       </div>
     </div>
   );
@@ -712,8 +719,18 @@ function Dashboard({ adminToken }: { adminToken: string }) {
           >
             ↺ Refresh
           </button>
+          <a
+            href="/dashboard"
+            className="text-xs font-semibold text-[#e8c560] hover:text-white transition-colors"
+          >
+            Owner Portal →
+          </a>
           <button
-            onClick={() => { sessionStorage.removeItem("bdd_admin_token"); window.location.reload(); }}
+            onClick={async () => {
+              sessionStorage.removeItem("bdd_admin_token");
+              await supabase.auth.signOut();
+              window.location.reload();
+            }}
             className="text-xs text-gray-400 hover:text-white transition-colors"
           >
             Sign out
@@ -843,9 +860,34 @@ export default function AdminPage() {
   const [checked,    setChecked]    = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     const stored = sessionStorage.getItem("bdd_admin_token");
-    if (stored) setAdminToken(stored);
-    setChecked(true);
+    if (stored) { setAdminToken(stored); setChecked(true); return; }
+
+    // No admin password stored: if this browser is signed in to the Owner Portal
+    // with an admin account, use that session instead of asking for the password.
+    async function trySession(token: string | undefined) {
+      if (!token) return false;
+      try {
+        const res = await fetch("/api/admin/whoami", { headers: { Authorization: `Bearer ${token}` } });
+        const body = (await res.json()) as { admin?: boolean };
+        if (body.admin && !cancelled) { setAdminToken(token); return true; }
+      } catch { /* fall back to the password screen */ }
+      return false;
+    }
+
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      await trySession(session?.access_token);
+      if (!cancelled) setChecked(true);
+    });
+
+    // Supabase refreshes the session token about hourly; keep using the newest one.
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (sessionStorage.getItem("bdd_admin_token")) return;
+      if (event === "TOKEN_REFRESHED" && session?.access_token) setAdminToken(session.access_token);
+      if (event === "SIGNED_OUT") setAdminToken(null);
+    });
+    return () => { cancelled = true; sub.subscription.unsubscribe(); };
   }, []);
 
   if (!checked) return null;
