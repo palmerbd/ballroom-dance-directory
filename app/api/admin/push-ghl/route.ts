@@ -5,7 +5,7 @@
  * Called from the admin dashboard when you click "Push to GHL" on a claim.
  *
  * POST /api/admin/push-ghl
- * Authorization: Bearer <ADMIN_SECRET>
+ * Authorization: Bearer <ADMIN_SECRET or an admin's Supabase session token> (lib/admin-auth.ts)
  * Body: { claim_id, owner_name, owner_email, owner_phone,
  *         studio_title, studio_slug, tier }
  *
@@ -20,6 +20,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { isAdminRequest } from "@/lib/admin-auth";
 
 const GHL_BASE    = "https://services.leadconnectorhq.com";
 const GHL_TOKEN   = process.env.GHL_API_TOKEN!;
@@ -58,16 +59,11 @@ async function ghl<T>(
 
 // ── Auth check ────────────────────────────────────────────────────────────────
 
-function isAuthorized(req: NextRequest): boolean {
-  const auth  = req.headers.get("authorization") ?? "";
-  const token = auth.replace(/^Bearer\s+/i, "").trim();
-  return token === process.env.ADMIN_SECRET;
-}
 
 // ── Route handler ─────────────────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
-  if (!isAuthorized(req)) {
+  if (!(await isAdminRequest(req))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
